@@ -1,0 +1,39 @@
+# trmnl_private_plugin
+
+```hcl
+resource "trmnl_private_plugin" "metrics" {
+  name             = "Metrics"
+  strategy         = "polling"
+  polling_urls     = ["https://example.org/metrics.json"]
+  refresh_interval = 60
+  markup_full      = file("${path.module}/metrics.liquid")
+}
+```
+
+Use `trmnl_private_plugin.metrics.id` as the plugin setting ID in a playlist item or mashup.
+
+## Arguments
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `name` | string | Required. Display name. |
+| `strategy` | string | Required. `static`, `webhook` or `polling`. Configure webhook senders separately. |
+| `markup_full` | string | Required. Full-screen Liquid template. Other sizes and shared partials stay untouched. |
+| `polling_urls` | list of strings | Required for `polling`. Omit for other strategies. One or more HTTPS URLs in feed order (`IDX_0`, `IDX_1`, …). GET only, without custom headers. |
+| `refresh_interval` | number | Optional. Minutes between renders: 5, 10, 15, 30, 60, 120, 240, 360, 480, 720 or 1440. Your plan may impose a minimum. |
+
+`markup_full` and `polling_urls` are sensitive. Both appear in state.
+
+## Import
+
+```sh
+terraform import trmnl_private_plugin.metrics 101
+```
+
+TRMNL masks some query values as `[set]`. Supply the original URLs when importing. On refresh, the provider keeps the previous values if the visible parts still match. Changes to masked values alone are undetectable.
+
+## Creation and deletion
+
+Creating the plugin and uploading its template take separate requests. If creation fails, check state and TRMNL for an existing plugin ID before retrying.
+
+Destroy deletes the plugin. Remove it from playlists and mashups first. The provider requires an empty placement list from TRMNL's removal preview. Avoid concurrent edits between preview and deletion.
