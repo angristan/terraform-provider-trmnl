@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: "0"
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - name: Fetch the public commit
+        run: |
+          git init -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+
+      - name: Install Go and OpenTofu
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o go.tar.gz
+          echo '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  go.tar.gz' | sha256sum -c -
+          tar -xzf go.tar.gz
+          curl -fsSL --retry 3 https://github.com/opentofu/opentofu/releases/download/v1.13.13/tofu_1.13.13_linux_amd64.zip -o tofu.zip
+          echo 'fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068  tofu.zip' | sha256sum -c -
+          unzip -q tofu.zip tofu -d tools
+          echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Check formatting and dependencies
+        run: |
+          go version
+          tofu version
+          gofmt -l . | tee "$RUNNER_TEMP/unformatted"
+          test ! -s "$RUNNER_TEMP/unformatted"
+          tofu fmt -check -recursive examples
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Vet, build and test
+        env:
+          GOPROXY: "off"
+        run: |
+          go vet ./...
+          go build ./...
+          go test -v -count=1 -cover ./...
