@@ -53,6 +53,7 @@ For Terraform, replace `tofu` with `terraform`. Skip `init` for this example: it
 | --- | --- | --- |
 | [`trmnl_device`](docs/resources/device.md) | Settings on a paired device | Keeps settings |
 | [`trmnl_private_plugin`](docs/resources/private_plugin.md) | Liquid template, data source and refresh interval | Deletes the plugin if unused |
+| [`trmnl_plugin_markup`](docs/resources/plugin_markup.md) | Liquid templates and shared partials on an existing plugin | Keeps all templates |
 | [`trmnl_playlist_item`](docs/resources/playlist_item.md) | One occurrence of a plugin | Removes that entry |
 | [`trmnl_mashup`](docs/resources/mashup.md) | Split-screen layout | Removes that entry |
 | [`trmnl_playlist`](docs/resources/playlist.md) | Order, visibility and duration | Keeps the playlist |

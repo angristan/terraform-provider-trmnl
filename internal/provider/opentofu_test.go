@@ -73,6 +73,7 @@ func TestOpenTofu(t *testing.T) {
 		8: {"id": 8, "device_id": 42, "mashup_id": 31, "visible": true, "row_order": 2},
 	}
 	pluginPresent := true
+	templates := map[string]any{"markup_shared": "Original", "markup_full": "Preserve"}
 	replaced, reordered := false, false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -118,6 +119,20 @@ func TestOpenTofu(t *testing.T) {
 			data = map[string]bool{"success": true}
 		case "GET /api/mashups/31":
 			data = map[string]any{"id": 31, "layout": "1Lx1R", "version": "one", "contents": map[string]int{"a": 21, "b": 22}}
+		case "GET /api/plugin_settings/22/details":
+			data = map[string]string{"plugin_name": "Private Plugin"}
+		case "GET /api/plugin_settings/22/markup/markup_full", "GET /api/plugin_settings/22/markup/markup_shared",
+			"GET /api/plugin_settings/22/markup/markup_half_horizontal", "GET /api/plugin_settings/22/markup/markup_half_vertical",
+			"GET /api/plugin_settings/22/markup/markup_quadrant":
+			size := strings.TrimPrefix(r.URL.Path, "/api/plugin_settings/22/markup/")
+			data = map[string]any{"size": size, "markup": templates[size]}
+		case "PUT /api/plugin_settings/22/markup/markup_shared":
+			var body map[string]string
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["content"] != "Updated" || templates["markup_shared"] != "Original" {
+				t.Error("unexpected template update")
+			}
+			templates["markup_shared"] = body["content"]
+			data = map[string]bool{"success": true}
 		case "GET /api/plugin_settings/21/details":
 			data = map[string]any{"name": "Example", "plugin_name": "Private Plugin", "strategy": "static", "refresh_interval": 60}
 		case "GET /api/plugin_settings/21/markup/markup_full":
@@ -186,6 +201,10 @@ resource "trmnl_private_plugin" "example" {
   strategy    = "static"
   markup_full = "Hello"
 }
+resource "trmnl_plugin_markup" "existing" {
+  plugin_setting_id = 22
+  templates         = { shared = "Updated" }
+}
 resource "trmnl_playlist_item" "single" {
   device_id         = 42
   plugin_setting_id = trmnl_private_plugin.example.id
@@ -210,6 +229,7 @@ output "inventory" {
 	run("validate")
 	run("import", "trmnl_device.desk", "42")
 	run("import", "trmnl_private_plugin.example", "21")
+	run("import", "trmnl_plugin_markup.existing", "22")
 	run("import", "trmnl_playlist_item.single", "42/7")
 	run("import", "trmnl_mashup.pair", "42/31")
 	run("import", "trmnl_playlist.desk", "42")
@@ -225,6 +245,9 @@ output "inventory" {
 	}
 	if pluginPresent || len(placements) != 0 {
 		t.Fatal("destroy missed managed objects")
+	}
+	if templates["markup_shared"] != "Updated" || templates["markup_full"] != "Preserve" {
+		t.Error("wrong templates after destroy")
 	}
 	if writes != 1 {
 		t.Errorf("got %d device patches, expected one", writes)

@@ -22,7 +22,7 @@ Use `trmnl_private_plugin.metrics.id` as the plugin setting ID in a playlist ite
 | `polling_urls` | list of strings | Required for `polling`. Omit for other strategies. One or more HTTPS URLs in feed order (`IDX_0`, `IDX_1`, …). GET only, without custom headers. |
 | `refresh_interval` | number | Optional. Minutes between renders: 5, 10, 15, 30, 60, 120, 240, 360, 480, 720 or 1440. Your plan may impose a minimum. |
 
-`markup_full` and `polling_urls` are sensitive. Both appear in state.
+`markup_full` and `polling_urls` are sensitive. Both appear in state. Use [`trmnl_plugin_markup`](plugin_markup.md) for other sizes and shared partials.
 
 ## Import
 
