@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -74,6 +75,7 @@ func TestOpenTofu(t *testing.T) {
 	}
 	pluginPresent := true
 	templates := map[string]any{"markup_shared": "Original", "markup_full": "Preserve"}
+	schedule := map[string]any{"week_schedules": []any{}, "date_range": nil, "always_active": true, "important": false}
 	replaced, reordered := false, false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -117,6 +119,20 @@ func TestOpenTofu(t *testing.T) {
 			reordered = true
 			placements[9]["row_order"] = 1
 			data = map[string]bool{"success": true}
+		case "GET /api/playlists/items/8/schedule":
+			data = schedule
+		case "PUT /api/playlists/items/8/schedule":
+			var body, want map[string]any
+			const update = `{"week_schedules":[{"week_days":[1,2],"start_time":"09:00","end_time":"17:00"}],"important":true}`
+			if json.NewDecoder(r.Body).Decode(&body) != nil || json.Unmarshal([]byte(update), &want) != nil || !reflect.DeepEqual(body, want) || schedule["important"] != false {
+				t.Errorf("unexpected schedule update %v", body)
+				w.WriteHeader(422)
+				return
+			}
+			schedule = body
+			schedule["date_range"] = nil
+			schedule["always_active"] = false
+			data = schedule
 		case "GET /api/mashups/31":
 			data = map[string]any{"id": 31, "layout": "1Lx1R", "version": "one", "contents": map[string]int{"a": 21, "b": 22}}
 		case "GET /api/plugin_settings/22/details":
@@ -214,6 +230,11 @@ resource "trmnl_mashup" "pair" {
   layout    = "1Lx1R"
   contents  = { a = trmnl_private_plugin.example.id, b = 22 }
 }
+resource "trmnl_playlist_item_schedule" "pair" {
+  item_id        = trmnl_mashup.pair.playlist_item_id
+  week_schedules = [{ week_days = [1, 2], start_time = "09:00", end_time = "17:00" }]
+  important      = true
+}
 resource "trmnl_playlist" "desk" {
   device_id = 42
   items = [
@@ -232,6 +253,7 @@ output "inventory" {
 	run("import", "trmnl_plugin_markup.existing", "22")
 	run("import", "trmnl_playlist_item.single", "42/7")
 	run("import", "trmnl_mashup.pair", "42/31")
+	run("import", "trmnl_playlist_item_schedule.pair", "8")
 	run("import", "trmnl_playlist.desk", "42")
 	run("apply", "-auto-approve")
 	run("plan", "-detailed-exitcode")
@@ -248,6 +270,9 @@ output "inventory" {
 	}
 	if templates["markup_shared"] != "Updated" || templates["markup_full"] != "Preserve" {
 		t.Error("wrong templates after destroy")
+	}
+	if schedule["important"] != true || schedule["always_active"] != false {
+		t.Error("updated schedule was not retained on destroy")
 	}
 	if writes != 1 {
 		t.Errorf("got %d device patches, expected one", writes)
