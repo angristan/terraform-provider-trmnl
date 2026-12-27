@@ -55,6 +55,7 @@ func (p *trmnlProvider) Configure(ctx context.Context, req provider.ConfigureReq
 		return
 	}
 	c := newClient(p.endpoint, strings.TrimSpace(token))
+	c.pacer = &requestPacer{gate: make(chan struct{}, 1)}
 	resp.DataSourceData = c
 	resp.ResourceData = c
 }

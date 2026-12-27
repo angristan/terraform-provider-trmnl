@@ -34,6 +34,8 @@ With [`plugin_merge`](https://help.trmnl.com/en/articles/17434705-plugin-strateg
 terraform import trmnl_private_plugin.metrics 101
 ```
 
+[Dynamic date expressions](https://help.trmnl.com/en/articles/12689499-dynamic-polling-urls) such as `https://example.org/{{ 'now' | date: '%Y%m%d' }}/data.csv` are supported in the path or query. TRMNL evaluates the date at polling time.
+
 TRMNL masks some query values as `[set]`. Supply the original URLs when importing. On refresh, the provider keeps the previous values if the visible parts still match. Changes to masked values alone are undetectable.
 
 ## Creation and deletion

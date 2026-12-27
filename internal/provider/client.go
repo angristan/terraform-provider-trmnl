@@ -13,7 +13,37 @@ import (
 
 var errNotFound = errors.New("TRMNL object not found")
 
+// One provider instance shares a request budget across parallel resources.
+// A canceled waiter does not reserve a slot or delay the next request.
+type requestPacer struct {
+	gate chan struct{}
+	next time.Time
+}
+
+func (p *requestPacer) wait(ctx context.Context) error {
+	select {
+	case p.gate <- struct{}{}:
+		defer func() { <-p.gate }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if delay := time.Until(p.next); delay > 0 {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Leave headroom below the account API's 120 requests per minute.
+	p.next = time.Now().Add(550 * time.Millisecond)
+	return nil
+}
+
 type client struct {
+	pacer           *requestPacer
 	baseURL, apiKey string
 	http            *http.Client
 }
@@ -45,6 +75,11 @@ func (c *client) do(ctx context.Context, method, path string, body, out any) err
 	req.Header.Set("User-Agent", "terraform-provider-trmnl")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.pacer != nil {
+		if err := c.pacer.wait(ctx); err != nil {
+			return err
+		}
 	}
 	res, err := c.http.Do(req)
 	if err != nil {

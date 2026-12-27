@@ -9,12 +9,63 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+func TestPacing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &requestPacer{gate: make(chan struct{}, 1)}
+		start := time.Now()
+		if err := p.wait(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		if err := p.wait(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("waiting: %v", err)
+		}
+		done := make(chan error, 3)
+		for range 3 {
+			go func() { done <- p.wait(t.Context()) }()
+		}
+		for i := 1; i <= 3; i++ {
+			if err := <-done; err != nil || time.Since(start) != time.Duration(i)*550*time.Millisecond {
+				t.Fatalf("request %d after %v: %v", i, time.Since(start), err)
+			}
+		}
+	})
+}
+
+func TestPollingDates(t *testing.T) {
+	const feed = "https://example.org/{{ 'now' | date: '%Y%m%d' }}/data.csv"
+	for _, tc := range []struct {
+		url   string
+		valid bool
+	}{
+		{feed, true},
+		{"https://example.org/?since={{\"now\"|date:\"%Y-%m-%d\"}}", true},
+		{"https://{{ 'now' | date: '%Y' }}/data", false},
+		{feed + " file", false},
+		{feed + "\nhttps://example.org/", false},
+		{feed + "?token=%5Bset%5D", false},
+		{feed + "%xy", false},
+	} {
+		m := pluginModel{Name: types.StringValue("Feed"), Markup: types.StringValue("OK"), Strategy: types.StringValue("polling"),
+			URLs: types.ListValueMust(types.StringType, []attr.Value{types.StringValue(tc.url)})}
+		if (m.validate() == nil) != tc.valid {
+			t.Errorf("unexpected validation for %q", tc.url)
+		}
+		if m.fields()["polling_url"] != tc.url {
+			t.Error("polling URL changed")
+		}
+	}
+}
 
 func TestClientBoundaries(t *testing.T) {
 	const secret = "redaction-sentinel"
@@ -58,7 +109,11 @@ func TestClientBoundaries(t *testing.T) {
 
 func TestMaskedPollingURL(t *testing.T) {
 	prior := "https://example.org/data?token_id=42&days=7"
+	const dated = "https://example.org/{{ 'now' | date: '%Y%m%d' }}/data?token_id="
 	for _, tc := range []struct{ url, old, want string }{
+		{dated + "[set]", dated + "42", dated + "42"},
+		{dated + "%5Bset%5D", dated + "42", dated + "42"},
+		{strings.Replace(dated, "%m", "%j", 1) + "[set]", dated + "42", ""},
 		{"https://example.org/data?token_id=[set]&days=7", prior, prior},
 		{"https://example.org/data?token_id=%5Bset%5D&days=7", prior, prior},
 		{"https://example.org/data?token_id=%5Bset%5D&days=7", "", ""},

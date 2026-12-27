@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -59,6 +60,19 @@ func (*privatePluginResource) Schema(_ context.Context, _ resource.SchemaRequest
 	}}
 }
 
+// Validate a sample URL, preserving Liquid verbatim on write.
+// Only allow date substitutions after the authority.
+var pollingDate = regexp.MustCompile(`\{\{ *(?:'now'|"now") *\| *date *: *(?:'[A-Za-z0-9%_:/.-]+'|"[A-Za-z0-9%_:/.-]+") *\}\}`)
+
+func sampleFeed(raw string) string {
+	if rest, ok := strings.CutPrefix(raw, "https://"); ok {
+		if i := strings.IndexAny(rest, "/?"); i >= 0 {
+			return "https://" + rest[:i] + pollingDate.ReplaceAllString(rest[i:], "20000101")
+		}
+	}
+	return raw
+}
+
 func (m pluginModel) validate() error {
 	if (!m.Name.IsUnknown() && strings.TrimSpace(m.Name.ValueString()) == "") || (!m.Markup.IsUnknown() && strings.TrimSpace(m.Markup.ValueString()) == "") {
 		return errors.New("name and markup_full must not be blank")
@@ -81,9 +95,9 @@ func (m pluginModel) validate() error {
 			if v.IsUnknown() {
 				continue
 			}
-			raw := v.(types.String).ValueString()
+			raw := sampleFeed(v.(types.String).ValueString())
 			u, err := url.Parse(raw)
-			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, " \r\n\t") || maskedFeed(raw) {
+			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, " \r\n\t") || strings.ContainsAny(u.Host, "{}") || maskedFeed(raw) {
 				return errors.New("use complete HTTPS polling URLs without userinfo, whitespace or masked [set] values")
 			}
 		}
@@ -136,8 +150,16 @@ func (r *privatePluginResource) details(ctx context.Context, id int64) (pluginDe
 	return d, nil
 }
 
+// Date directives contain literal percent signs. Preserve the full expression
+// when comparing masked feeds, including the date format.
+func escapeDates(raw string) string {
+	return pollingDate.ReplaceAllStringFunc(raw, func(expr string) string {
+		return strings.ReplaceAll(expr, "%", "%25")
+	})
+}
+
 func maskedFeed(raw string) bool {
-	decoded, err := url.PathUnescape(raw)
+	decoded, err := url.PathUnescape(escapeDates(raw))
 	return strings.Contains(raw, "[set]") || (err == nil && strings.Contains(decoded, "[set]"))
 }
 
@@ -147,8 +169,8 @@ func unmaskFeed(remote, prior string) (string, bool) {
 	if !maskedFeed(remote) {
 		return remote, true
 	}
-	a, ea := url.Parse(remote)
-	b, eb := url.Parse(prior)
+	a, ea := url.Parse(escapeDates(remote))
+	b, eb := url.Parse(escapeDates(prior))
 	if ea != nil || eb != nil || prior == "" || maskedFeed(prior) {
 		return "", false
 	}

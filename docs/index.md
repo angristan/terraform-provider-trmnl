@@ -16,7 +16,7 @@ provider "trmnl" {}
 
 ## Authentication
 
-Set `TRMNL_API_KEY` to a [TRMNL account API key](https://trmnl.com/auth.md). The optional `api_key` argument (sensitive string) takes precedence. The provider sends requests to `https://trmnl.com/api`.
+Set `TRMNL_API_KEY` to a [TRMNL account API key](https://trmnl.com/auth.md). The optional `api_key` argument (sensitive string) takes precedence. The provider sends requests to `https://trmnl.com/api`. Each configured provider instance spaces requests at least 550 ms apart. Separate instances and other clients share the account limit, so concurrent runs may still encounter HTTP 429. The provider does not retry failed writes.
 
 | Capability | Required for |
 | --- | --- |
