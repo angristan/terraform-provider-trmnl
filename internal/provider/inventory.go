@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -49,6 +50,8 @@ func (d *inventorySource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	case "plugin_settings":
 		desc = "Plugin instances accessible to the account API key."
 		fields["name"], fields["plugin_id"], fields["strategy"], fields["refresh_interval"] = text, integer, text, integer
+		fields["state"] = schema.StringAttribute{Computed: true, Description: "Refresh health: healthy, degraded or erroring. Refreshes stop when erroring."}
+		fields["error_retry_count"] = schema.Int64Attribute{Computed: true, Description: "Failed refreshes since the last success."}
 	case "playlist":
 		desc = "All playlist items on a device in playback order, including hidden entries."
 		attrs["device_id"] = schema.Int64Attribute{Required: true, Description: "Numeric ID of an existing device."}
@@ -65,11 +68,13 @@ type deviceSummary struct {
 	Model string `json:"model" tfsdk:"model"`
 }
 type pluginSummary struct {
-	ID       int64   `json:"id" tfsdk:"id"`
-	Name     string  `json:"name" tfsdk:"name"`
-	PluginID int64   `json:"plugin_id" tfsdk:"plugin_id"`
-	Strategy *string `json:"strategy" tfsdk:"strategy"`
-	Interval *int64  `json:"refresh_interval" tfsdk:"refresh_interval"`
+	ID              int64   `json:"id" tfsdk:"id"`
+	Name            string  `json:"name" tfsdk:"name"`
+	PluginID        int64   `json:"plugin_id" tfsdk:"plugin_id"`
+	Strategy        *string `json:"strategy" tfsdk:"strategy"`
+	Interval        *int64  `json:"refresh_interval" tfsdk:"refresh_interval"`
+	State           *string `json:"state" tfsdk:"state"`
+	ErrorRetryCount *int64  `json:"error_retry_count" tfsdk:"error_retry_count"`
 }
 type playlistSummary struct {
 	ID              int64  `tfsdk:"id"`
@@ -77,6 +82,19 @@ type playlistSummary struct {
 	Duration        *int64 `tfsdk:"duration"`
 	PluginSettingID *int64 `tfsdk:"plugin_setting_id"`
 	MashupID        *int64 `tfsdk:"mashup_id"`
+}
+
+// Drop display text containing links, bearer credentials or the account key.
+func (c *client) displayText(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	lower := strings.ToLower(*value)
+	if strings.Contains(lower, "//") || strings.Contains(lower, "bearer ") ||
+		strings.Contains(lower, "www.") || (c.apiKey != "" && strings.Contains(*value, c.apiKey)) {
+		return nil
+	}
+	return value
 }
 
 func (d *inventorySource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
@@ -90,6 +108,20 @@ func (d *inventorySource) Read(ctx context.Context, req datasource.ReadRequest, 
 	case "plugin_settings":
 		var rows []pluginSummary
 		err = d.client.do(ctx, "GET", "/plugin_settings", nil, &rows)
+		for i := range rows {
+			row := &rows[i]
+			if d.client.displayText(&row.Name) == nil {
+				row.Name = "[redacted]"
+			}
+			row.Strategy = d.client.displayText(row.Strategy)
+			if row.State != nil && *row.State != "healthy" && *row.State != "degraded" && *row.State != "erroring" {
+				row.State = nil
+			}
+			if row.ErrorRetryCount != nil && *row.ErrorRetryCount < 0 {
+				resp.Diagnostics.AddError("Cannot list TRMNL plugin settings", "TRMNL returned a negative retry count.")
+				return
+			}
+		}
 		items = rows
 	case "playlist":
 		var id int64

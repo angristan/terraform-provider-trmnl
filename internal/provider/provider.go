@@ -65,7 +65,7 @@ func (*trmnlProvider) Resources(context.Context) []func() resource.Resource {
 }
 
 func (*trmnlProvider) DataSources(context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{newDevicesSource, newPluginsSource, newPlaylistSource, newSavedPlaylistsSource}
+	return []func() datasource.DataSource{newDevicesSource, newDeviceBatterySource, newDeviceForecastSource, newPluginsSource, newPlaylistSource, newSavedPlaylistsSource}
 }
 
 type resourceBase struct{ client *client }

@@ -60,7 +60,14 @@ For Terraform, replace `tofu` with `terraform`. Skip `init` for this example: it
 | [`trmnl_mashup`](docs/resources/mashup.md) | Split-screen layout | Removes that entry |
 | [`trmnl_playlist`](docs/resources/playlist.md) | Order, visibility and duration | Keeps the playlist |
 
-Data sources: [`trmnl_devices`](docs/data-sources/devices.md), [`trmnl_plugin_settings`](docs/data-sources/plugin_settings.md), [`trmnl_playlist`](docs/data-sources/playlist.md), [`trmnl_saved_playlists`](docs/data-sources/saved_playlists.md).
+| Data source | Reads |
+| --- | --- |
+| [`trmnl_devices`](docs/data-sources/devices.md) | Device IDs, names and models |
+| [`trmnl_device_battery`](docs/data-sources/device_battery.md) | Charge, voltage and full capacity |
+| [`trmnl_device_forecast`](docs/data-sources/device_forecast.md) | Simulated check-ins and renders over the next 1–48 hours |
+| [`trmnl_plugin_settings`](docs/data-sources/plugin_settings.md) | Installed plugins, refresh health and retry counts |
+| [`trmnl_playlist`](docs/data-sources/playlist.md) | Playlist items in playback order |
+| [`trmnl_saved_playlists`](docs/data-sources/saved_playlists.md) | Saved playlists and item counts |
 
 ## Tests
 
