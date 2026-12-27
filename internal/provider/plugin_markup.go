@@ -114,25 +114,29 @@ func (m markupModel) changesTemplates(prior markupModel) bool {
 }
 
 // Only the plugin settings list reports whether a recipe's markup is locked.
-func (c *client) checkMarkupWritable(ctx context.Context, id int64, attribute path.Path, diags *diag.Diagnostics) {
+func (c *client) markupReadOnly(ctx context.Context, id int64) (bool, error) {
 	var settings []struct {
 		ID       int64 `json:"id"`
 		ReadOnly *bool `json:"read_only?"`
 	}
 	if err := c.do(ctx, "GET", "/plugin_settings", nil, &settings); err != nil {
-		diags.AddAttributeError(attribute, "Cannot verify plugin markup access", err.Error())
-		return
+		return false, err
 	}
 	for _, setting := range settings {
-		if setting.ID != id || setting.ReadOnly == nil {
-			continue
+		if setting.ID == id && setting.ReadOnly != nil {
+			return *setting.ReadOnly, nil
 		}
-		if *setting.ReadOnly {
-			diags.AddAttributeError(attribute, "Plugin markup is read-only", fmt.Sprintf("TRMNL marks plugin setting %d as read-only. To customize its layout, create a separate trmnl_private_plugin with strategy = \"plugin_merge\" and reference the original plugin's data.", id))
-		}
-		return
 	}
-	diags.AddAttributeError(attribute, "Cannot verify plugin markup access", fmt.Sprintf("TRMNL did not report the read-only status of plugin setting %d. Check the setting ID and the API key's access to the plugin.", id))
+	return false, fmt.Errorf("TRMNL did not report the read-only status of plugin setting %d. Check the setting ID and the API key's access to the plugin.", id)
+}
+
+func (c *client) checkMarkupWritable(ctx context.Context, id int64, attribute path.Path, diags *diag.Diagnostics) {
+	locked, err := c.markupReadOnly(ctx, id)
+	if err != nil {
+		diags.AddAttributeError(attribute, "Cannot verify plugin markup access", err.Error())
+	} else if locked {
+		diags.AddAttributeError(attribute, "Plugin markup is read-only", fmt.Sprintf("TRMNL marks plugin setting %d as read-only. To customize its layout, create a separate trmnl_private_plugin with strategy = \"plugin_merge\" and reference the original plugin's data.", id))
+	}
 }
 
 func (r *pluginMarkupResource) checkPlugin(ctx context.Context, id int64) error {
@@ -148,20 +152,20 @@ func (r *pluginMarkupResource) checkPlugin(ctx context.Context, id int64) error 
 	return nil
 }
 
-func markupPath(id int64, size string) string { return pluginPath(id) + "/markup/markup_" + size }
+func markupPath(id int64, slot string) string { return pluginPath(id) + "/markup/" + slot }
 
-func (r *pluginMarkupResource) readTemplate(ctx context.Context, id int64, size string) (types.String, error) {
+func (c *client) readMarkup(ctx context.Context, id int64, slot string) (types.String, error) {
 	var data struct {
 		Size   string          `json:"size"`
 		Markup json.RawMessage `json:"markup"`
 	}
-	if err := r.client.do(ctx, "GET", markupPath(id, size), nil, &data); err != nil {
+	if err := c.do(ctx, "GET", markupPath(id, slot), nil, &data); err != nil {
 		return types.StringNull(), err
 	}
-	// A missing field is a malformed response. Explicit null means no template.
+	// A missing field is a malformed response. Explicit null means no source.
 	var source *string
-	if data.Size != "markup_"+size || json.Unmarshal(data.Markup, &source) != nil {
-		return types.StringNull(), fmt.Errorf("invalid %s markup response", size)
+	if data.Size != slot || json.Unmarshal(data.Markup, &source) != nil {
+		return types.StringNull(), fmt.Errorf("invalid %s markup response", slot)
 	}
 	return types.StringPointerValue(source), nil
 }
@@ -188,7 +192,7 @@ func (r *pluginMarkupResource) Read(ctx context.Context, req resource.ReadReques
 		if !m.Templates.IsNull() && managed[size] == nil {
 			continue
 		}
-		value, err := r.readTemplate(ctx, id, size)
+		value, err := r.client.readMarkup(ctx, id, "markup_"+size)
 		if err != nil {
 			resp.Diagnostics.AddError("Cannot read plugin markup", err.Error())
 			return
@@ -222,7 +226,8 @@ func (r *pluginMarkupResource) apply(ctx context.Context, plan tfsdk.Plan, state
 		if want == nil || want.Equal(before[size]) {
 			continue
 		}
-		current, err := r.readTemplate(ctx, id, size)
+		slot := "markup_" + size
+		current, err := r.client.readMarkup(ctx, id, slot)
 		if err != nil {
 			diags.AddError("Cannot read plugin markup", err.Error())
 			return
@@ -235,11 +240,11 @@ func (r *pluginMarkupResource) apply(ctx context.Context, plan tfsdk.Plan, state
 			return
 		}
 		body := map[string]string{"content": want.(types.String).ValueString()}
-		if err := r.client.do(ctx, "PUT", markupPath(id, size), body, nil); err != nil {
+		if err := r.client.do(ctx, "PUT", markupPath(id, slot), body, nil); err != nil {
 			diags.AddError("Cannot save plugin markup", err.Error())
 			return
 		}
-		saved, err := r.readTemplate(ctx, id, size)
+		saved, err := r.client.readMarkup(ctx, id, slot)
 		if err != nil {
 			diags.AddError("Cannot verify plugin markup", err.Error())
 			return

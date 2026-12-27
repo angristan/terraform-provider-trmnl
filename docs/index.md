@@ -22,9 +22,9 @@ Set `TRMNL_API_KEY` to a [TRMNL account API key](https://trmnl.com/auth.md). The
 | --- | --- |
 | `read` | All resources and data sources |
 | `devices` | Changing device settings |
-| `content` | Creating or updating plugins, markup, mashups and playlists |
+| `content` | Creating or updating plugins, markup, transforms, mashups and playlists |
 | `delete` | Removing plugins or playlist entries, including during replacement |
 
 A restricted key can return a partial inventory. To manage playlist order, grant access to every entry on the device.
 
-Terraform and OpenTofu can store Liquid templates and polling URLs in plaintext in state and saved plans, even when CLI output redacts them.
+Terraform and OpenTofu can store Liquid templates, transform scripts and polling URLs in plaintext in state and saved plans, even when CLI output redacts them.

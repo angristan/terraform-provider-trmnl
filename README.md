@@ -54,6 +54,7 @@ For Terraform, replace `tofu` with `terraform`. Skip `init` for this example: it
 | [`trmnl_device`](docs/resources/device.md) | Settings on a paired device | Keeps settings |
 | [`trmnl_private_plugin`](docs/resources/private_plugin.md) | Liquid template, data source and refresh interval | Deletes the plugin if unused |
 | [`trmnl_plugin_markup`](docs/resources/plugin_markup.md) | Liquid templates and shared partials on an existing plugin | Keeps all templates |
+| [`trmnl_plugin_transform`](docs/resources/plugin_transform.md) | Node.js Serverless transform on an existing private plugin | Keeps the script |
 | [`trmnl_playlist_item`](docs/resources/playlist_item.md) | One occurrence of a plugin | Removes that entry |
 | [`trmnl_playlist_item_schedule`](docs/resources/playlist_item_schedule.md) | Weekly windows, date range and priority for one entry | Keeps the schedule |
 | [`trmnl_saved_playlist`](docs/resources/saved_playlist.md) | Named snapshot of a device playlist | Keeps the snapshot |
