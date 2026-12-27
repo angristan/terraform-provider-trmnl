@@ -24,6 +24,8 @@ Use `trmnl_private_plugin.metrics.id` as the plugin setting ID in a playlist ite
 
 `markup_full` and `polling_urls` are sensitive. Both appear in state. Use [`trmnl_plugin_markup`](plugin_markup.md) for other sizes and shared partials.
 
+When you change `markup_full` on an existing plugin, the plan fails if TRMNL marks the plugin as read-only or the provider cannot verify its status in the plugin settings list. To customize a read-only recipe, create a separate private plugin with `strategy = "plugin_merge"`.
+
 With [`plugin_merge`](https://help.trmnl.com/en/articles/17434705-plugin-strategies), reference existing plugin data in Liquid by keyname and setting ID, for example `{{ private_plugin_101.data.total }}`. Omit `polling_urls`. The source plugin keeps its own settings and credentials.
 
 ## Import

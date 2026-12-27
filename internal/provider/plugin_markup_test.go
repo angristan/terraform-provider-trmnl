@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -32,6 +33,88 @@ func TestMarkupValidation(t *testing.T) {
 		if (m.validate() == nil) != tc.valid {
 			t.Errorf("unexpected validation for %v", tc)
 		}
+	}
+}
+
+func TestPluginMarkupPlan(t *testing.T) {
+	ctx := t.Context()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		if req.Method != "GET" || req.URL.Path != "/api/plugin_settings" {
+			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+		}
+		fmt.Fprint(w, `{"data":[{"id":18,"read_only?":false},{"id":17,"read_only?":true},{"id":19}]}`)
+	}))
+	defer server.Close()
+	base := resourceBase{client: newClient(server.URL+"/api", "test")}
+	markup := &pluginMarkupResource{base}
+	private := &privatePluginResource{base}
+	full := types.MapValueMust(types.StringType, map[string]attr.Value{"full": types.StringValue("Original")})
+	both := types.MapValueMust(types.StringType, map[string]attr.Value{"full": types.StringValue("Original"), "shared": types.StringValue("Partial")})
+	locked := markupModel{types.Int64Value(17), full}
+	writable := markupModel{types.Int64Value(18), full}
+	imported := markupModel{locked.ID, both}
+	edited := markupModel{locked.ID, types.MapValueMust(types.StringType, map[string]attr.Value{"full": types.StringValue("Edited")})}
+	plugin := pluginModel{ID: locked.ID, Name: types.StringValue("Recipe"), URLs: types.ListNull(types.StringType), Markup: types.StringValue("Original")}
+	renamed, changed := plugin, plugin
+	renamed.Name = types.StringValue("Renamed")
+	changed.Markup = types.StringValue("Edited")
+	pending := changed
+	pending.ID = types.Int64Unknown()
+
+	for _, tc := range []struct {
+		name        string
+		r           resource.ResourceWithModifyPlan
+		prior, plan any
+		requests    int32
+		wantError   string
+	}{
+		{"adopt", markup, nil, locked, 1, "plugin_merge"},
+		{"edit after import", markup, imported, edited, 1, "plugin_merge"},
+		{"add size", markup, locked, imported, 1, "plugin_merge"},
+		{"replace target", markup, writable, locked, 1, "plugin_merge"},
+		{"writable", markup, nil, writable, 1, ""},
+		{"missing flag", markup, nil, markupModel{types.Int64Value(19), full}, 1, "Cannot verify"},
+		{"missing setting", markup, nil, markupModel{types.Int64Value(20), full}, 1, "Cannot verify"},
+		{"unknown target", markup, nil, markupModel{types.Int64Unknown(), full}, 0, ""},
+		{"unchanged", markup, locked, locked, 0, ""},
+		{"drop size", markup, imported, locked, 0, ""},
+		{"forget", markup, locked, nil, 0, ""},
+		{"private edit", private, plugin, changed, 1, "plugin_merge"},
+		{"private edit with computed ID", private, plugin, pending, 1, "plugin_merge"},
+		{"private rename", private, plugin, renamed, 0, ""},
+		{"private create", private, nil, plugin, 0, ""},
+		{"private destroy", private, plugin, nil, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var schema resource.SchemaResponse
+			tc.r.Schema(ctx, resource.SchemaRequest{}, &schema)
+			state := tfsdk.State{Schema: schema.Schema}
+			plan := tfsdk.Plan{Schema: schema.Schema}
+			if tc.prior != nil {
+				if d := state.Set(ctx, tc.prior); d.HasError() {
+					t.Fatal(d)
+				}
+			}
+			if tc.plan != nil {
+				if d := plan.Set(ctx, tc.plan); d.HasError() {
+					t.Fatal(d)
+				}
+			}
+			var resp resource.ModifyPlanResponse
+			calls.Store(0)
+			tc.r.ModifyPlan(ctx, resource.ModifyPlanRequest{State: state, Plan: plan}, &resp)
+			if got := calls.Load(); got != tc.requests {
+				t.Errorf("got %d requests, want %d", got, tc.requests)
+			}
+			if resp.Diagnostics.HasError() != (tc.wantError != "") {
+				t.Fatalf("unexpected diagnostics: %v", resp.Diagnostics)
+			}
+			if tc.wantError != "" && !strings.Contains(resp.Diagnostics[0].Summary()+" "+resp.Diagnostics[0].Detail(), tc.wantError) {
+				t.Fatalf("expected %q in diagnostic: %v", tc.wantError, resp.Diagnostics)
+			}
+		})
 	}
 }
 

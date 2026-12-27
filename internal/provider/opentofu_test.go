@@ -90,7 +90,10 @@ func TestOpenTofu(t *testing.T) {
 		case "GET /api/devices":
 			data = []any{device}
 		case "GET /api/plugin_settings":
-			data = []any{map[string]any{"id": 21, "plugin_id": 5, "name": "Example"}}
+			data = []map[string]any{
+				{"id": 21, "plugin_id": 5, "name": "Example", "read_only?": false},
+				{"id": 22, "plugin_id": 5, "name": "Existing", "read_only?": false},
+			}
 		case "GET /api/devices/42/playlist_items":
 			items := []any{}
 			for _, id := range []int{7, 8, 9} {

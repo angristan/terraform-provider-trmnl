@@ -20,6 +20,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+var _ resource.ResourceWithModifyPlan = (*privatePluginResource)(nil)
+
 type privatePluginResource struct{ resourceBase }
 type pluginModel struct {
 	ID       types.Int64  `tfsdk:"id"`
@@ -103,6 +105,19 @@ func (*privatePluginResource) ValidateConfig(ctx context.Context, req resource.V
 			resp.Diagnostics.AddError("Invalid private plugin", err.Error())
 		}
 	}
+}
+
+func (r *privatePluginResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() || r.client == nil {
+		return
+	}
+	var prior, plan pluginModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || prior.ID.ValueInt64() <= 0 || plan.Markup.Equal(prior.Markup) {
+		return
+	}
+	r.client.checkMarkupWritable(ctx, prior.ID.ValueInt64(), path.Root("markup_full"), &resp.Diagnostics)
 }
 
 func pluginPath(id int64) string { return fmt.Sprintf("/plugin_settings/%d", id) }

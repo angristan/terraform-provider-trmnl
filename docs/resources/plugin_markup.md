@@ -17,6 +17,8 @@ resource "trmnl_plugin_markup" "metrics" {
 
 `plugin_setting_id` is the numeric setting ID. `templates` is a sensitive map stored in state. Supply at least one of the keys above, each with nonblank source. `shared` holds the partials used across sizes.
 
+When you first manage a plugin or add or change a template, the provider checks the plugin settings list during planning. The plan fails if TRMNL marks the plugin as read-only or the provider cannot verify its status. To customize a read-only recipe, create a separate [`trmnl_private_plugin`](private_plugin.md) with `strategy = "plugin_merge"` and use the recipe's data in your own templates.
+
 The provider saves and verifies each changed template separately. If a later write fails, earlier changes stay live. Review the templates and run a fresh plan. A failed first apply can leave the entire resource pending. Retrying skips templates that already match.
 
 Removing a key or destroying this resource leaves the source in TRMNL. Avoid managing the same template twice: [`trmnl_private_plugin`](private_plugin.md) already manages `full`.

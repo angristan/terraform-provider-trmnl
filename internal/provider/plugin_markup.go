@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
@@ -17,6 +18,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+var _ resource.ResourceWithModifyPlan = (*pluginMarkupResource)(nil)
 
 type pluginMarkupResource struct{ resourceBase }
 type markupModel struct {
@@ -78,6 +81,58 @@ func (*pluginMarkupResource) ValidateConfig(ctx context.Context, req resource.Va
 			resp.Diagnostics.AddError("Invalid plugin markup", err.Error())
 		}
 	}
+}
+
+func (r *pluginMarkupResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.client == nil {
+		return
+	}
+	var prior, plan markupModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	}
+	if resp.Diagnostics.HasError() || plan.ID.ValueInt64() <= 0 || !plan.changesTemplates(prior) {
+		return
+	}
+	r.client.checkMarkupWritable(ctx, plan.ID.ValueInt64(), path.Root("templates"), &resp.Diagnostics)
+}
+
+func (m markupModel) changesTemplates(prior markupModel) bool {
+	// Adoption and replacement target a plugin with no managed templates yet.
+	if !m.ID.Equal(prior.ID) || m.Templates.IsUnknown() {
+		return true
+	}
+	// Dropping a key only forgets it, so compare just the planned keys.
+	before := prior.Templates.Elements()
+	for size, want := range m.Templates.Elements() {
+		if !want.Equal(before[size]) {
+			return true
+		}
+	}
+	return false
+}
+
+// Only the plugin settings list reports whether a recipe's markup is locked.
+func (c *client) checkMarkupWritable(ctx context.Context, id int64, attribute path.Path, diags *diag.Diagnostics) {
+	var settings []struct {
+		ID       int64 `json:"id"`
+		ReadOnly *bool `json:"read_only?"`
+	}
+	if err := c.do(ctx, "GET", "/plugin_settings", nil, &settings); err != nil {
+		diags.AddAttributeError(attribute, "Cannot verify plugin markup access", err.Error())
+		return
+	}
+	for _, setting := range settings {
+		if setting.ID != id || setting.ReadOnly == nil {
+			continue
+		}
+		if *setting.ReadOnly {
+			diags.AddAttributeError(attribute, "Plugin markup is read-only", fmt.Sprintf("TRMNL marks plugin setting %d as read-only. To customize its layout, create a separate trmnl_private_plugin with strategy = \"plugin_merge\" and reference the original plugin's data.", id))
+		}
+		return
+	}
+	diags.AddAttributeError(attribute, "Cannot verify plugin markup access", fmt.Sprintf("TRMNL did not report the read-only status of plugin setting %d. Check the setting ID and the API key's access to the plugin.", id))
 }
 
 func (r *pluginMarkupResource) checkPlugin(ctx context.Context, id int64) error {
