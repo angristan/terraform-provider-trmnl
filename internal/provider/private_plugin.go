@@ -50,7 +50,7 @@ func (*privatePluginResource) Schema(_ context.Context, _ resource.SchemaRequest
 	resp.Schema = schema.Schema{Description: "A TRMNL private plugin with full-screen Liquid markup. Destroy deletes the plugin if it has no playlist placements.", Attributes: map[string]schema.Attribute{
 		"id":               schema.Int64Attribute{Computed: true, PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}, Description: "Plugin setting ID."},
 		"name":             schema.StringAttribute{Required: true, Description: "Display name."},
-		"strategy":         schema.StringAttribute{Required: true, Description: "Data source: polling (GET), webhook, or static."},
+		"strategy":         schema.StringAttribute{Required: true, Description: "Data source: polling (GET), webhook, static or plugin_merge."},
 		"polling_urls":     schema.ListAttribute{Optional: true, ElementType: types.StringType, Sensitive: true, Description: "Ordered HTTPS feeds, required for polling. Stored in state."},
 		"refresh_interval": schema.Int64Attribute{Optional: true, Computed: true, Description: "Minutes between renders. Omit to keep the service setting."},
 		"markup_full":      schema.StringAttribute{Required: true, Sensitive: true, Description: "Full-screen Liquid template. Stored in state."},
@@ -85,12 +85,12 @@ func (m pluginModel) validate() error {
 				return errors.New("use complete HTTPS polling URLs without userinfo, whitespace or masked [set] values")
 			}
 		}
-	case "webhook", "static":
+	case "webhook", "static", "plugin_merge":
 		if !m.URLs.IsNull() && !m.URLs.IsUnknown() {
 			return errors.New("omit polling_urls unless strategy is polling")
 		}
 	default:
-		return errors.New("strategy must be polling, webhook or static")
+		return errors.New("strategy must be polling, webhook, static or plugin_merge")
 	}
 	return nil
 }

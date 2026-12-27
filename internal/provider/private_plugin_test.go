@@ -208,3 +208,17 @@ func TestPrivatePluginLifecycle(t *testing.T) {
 		t.Fatal(removed.Diagnostics)
 	}
 }
+
+func TestPluginMerge(t *testing.T) {
+	m := pluginModel{Name: types.StringValue("Summary"), Strategy: types.StringValue("plugin_merge"), Markup: types.StringValue("{{ private_plugin_101.data.total }}"), URLs: types.ListNull(types.StringType), Interval: types.Int64Null()}
+	if err := m.validate(); err != nil {
+		t.Fatal(err)
+	}
+	if f := m.fields(); len(f) != 1 || f["strategy"] != "plugin_merge" {
+		t.Fatalf("unexpected fields: %v", f)
+	}
+	m.URLs = types.ListValueMust(types.StringType, []attr.Value{types.StringValue("https://example.org/data")})
+	if err := m.validate(); err == nil {
+		t.Fatal("plugin_merge accepted polling_urls")
+	}
+}
