@@ -55,11 +55,12 @@ For Terraform, replace `tofu` with `terraform`. Skip `init` for this example: it
 | [`trmnl_private_plugin`](docs/resources/private_plugin.md) | Liquid template, data source and refresh interval | Deletes the plugin if unused |
 | [`trmnl_plugin_markup`](docs/resources/plugin_markup.md) | Liquid templates and shared partials on an existing plugin | Keeps all templates |
 | [`trmnl_playlist_item`](docs/resources/playlist_item.md) | One occurrence of a plugin | Removes that entry |
-| [`trmnl_playlist_item_schedule`](docs/resources/playlist_item_schedule.md) | Weekly windows and priority for one entry | Keeps the schedule |
+| [`trmnl_playlist_item_schedule`](docs/resources/playlist_item_schedule.md) | Weekly windows, date range and priority for one entry | Keeps the schedule |
+| [`trmnl_saved_playlist`](docs/resources/saved_playlist.md) | Named snapshot of a device playlist | Keeps the snapshot |
 | [`trmnl_mashup`](docs/resources/mashup.md) | Split-screen layout | Removes that entry |
 | [`trmnl_playlist`](docs/resources/playlist.md) | Order, visibility and duration | Keeps the playlist |
 
-Data sources: [`trmnl_devices`](docs/data-sources/devices.md), [`trmnl_plugin_settings`](docs/data-sources/plugin_settings.md), [`trmnl_playlist`](docs/data-sources/playlist.md).
+Data sources: [`trmnl_devices`](docs/data-sources/devices.md), [`trmnl_plugin_settings`](docs/data-sources/plugin_settings.md), [`trmnl_playlist`](docs/data-sources/playlist.md), [`trmnl_saved_playlists`](docs/data-sources/saved_playlists.md).
 
 ## Tests
 

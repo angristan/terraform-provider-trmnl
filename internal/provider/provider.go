@@ -60,11 +60,11 @@ func (p *trmnlProvider) Configure(ctx context.Context, req provider.ConfigureReq
 }
 
 func (*trmnlProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{newDeviceResource, newPrivatePluginResource, newPluginMarkupResource, newPlaylistResource, newPlaylistItemResource, newScheduleResource, newMashupResource}
+	return []func() resource.Resource{newDeviceResource, newPrivatePluginResource, newPluginMarkupResource, newPlaylistResource, newPlaylistItemResource, newScheduleResource, newSavedPlaylistResource, newMashupResource}
 }
 
 func (*trmnlProvider) DataSources(context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{newDevicesSource, newPluginsSource, newPlaylistSource}
+	return []func() datasource.DataSource{newDevicesSource, newPluginsSource, newPlaylistSource, newSavedPlaylistsSource}
 }
 
 type resourceBase struct{ client *client }
